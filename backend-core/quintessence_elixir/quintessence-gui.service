@@ -1,0 +1,36 @@
+[Unit]
+Description=Quintessence GUI - Unified Creative Interface
+After=network.target postgresql.service redis.service
+Requires=postgresql.service redis.service
+
+[Service]
+Type=simple
+User=quintessence
+Group=quintessence
+WorkingDirectory=/opt/quintessence
+EnvironmentFile=/opt/quintessence/.env
+ExecStart=/opt/quintessence/bin/quintessence_elixir start
+ExecStop=/opt/quintessence/bin/quintessence_elixir stop
+Restart=always
+RestartSec=10
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quintessence /var/lib/quintessence
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+# Resource limits
+MemoryLimit=2G
+CPUQuota=200%
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=quintessence-gui
+
+[Install]
+WantedBy=multi-user.target

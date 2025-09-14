@@ -1,0 +1,228 @@
+# Quintessence Backend Monitoring Dashboard
+
+```elixir
+# Monitoring dashboard for the Quintessence Elixir backend
+# Uses flake-based environment for reproducible monitoring
+
+# Ensure we're in the correct directory and load dependencies
+File.cd!("backend-core/quintessence_elixir")
+Application.ensure_all_started(:quintessence_elixir)
+```
+
+## System Health Overview
+
+```elixir
+# Real-time system health metrics
+health_check = fn ->
+  %{
+    timestamp: DateTime.utc_now(),
+    memory_usage: :erlang.memory() |> Enum.into(%{}),
+    process_count: length(Process.list()),
+    uptime: :erlang.statistics(:wall_clock) |> elem(0),
+    node: Node.self()
+  }
+end
+
+# Display current health
+current_health = health_check.()
+IO.inspect(current_health, label: "System Health")
+```
+
+## Memory Usage Analysis
+
+```elixir
+# Memory usage breakdown
+memory_data = :erlang.memory()
+  |> Enum.map(fn {type, bytes} ->
+    %{type: type, bytes: bytes, mb: Float.round(bytes / 1024 / 1024, 2)}
+  end)
+
+IO.inspect(memory_data, label: "Memory Usage")
+```
+
+## Process Monitoring
+
+```elixir
+# Monitor top processes by memory usage
+top_processes = Process.list()
+  |> Enum.map(fn pid ->
+    case Process.info(pid, [:registered_name, :memory, :reductions, :current_function]) do
+      nil -> nil
+      info ->
+        %{
+          pid: inspect(pid),
+          name: info[:registered_name] || "unnamed",
+          memory_kb: div(info[:memory] || 0, 1024),
+          reductions: info[:reductions] || 0,
+          function: inspect(info[:current_function])
+        }
+    end
+  end)
+  |> Enum.reject(&is_nil/1)
+  |> Enum.sort_by(& &1.memory_kb, :desc)
+  |> Enum.take(20)
+
+IO.inspect(top_processes, label: "Top Processes by Memory")
+```
+
+## Application Status
+
+```elixir
+# Monitor application status
+app_status = Application.started_applications()
+  |> Enum.map(fn {app, description, version} ->
+    %{
+      application: app,
+      description: description[:description] || "No description",
+      version: version,
+      status: "running"
+    }
+  end)
+
+IO.inspect(app_status, label: "Application Status")
+```
+
+## Performance Metrics
+
+```elixir
+# Performance metrics collection
+performance_metrics = fn ->
+  {wall_clock, _} = :erlang.statistics(:wall_clock)
+  {run_time, _} = :erlang.statistics(:runtime)
+
+  %{
+    wall_clock_ms: wall_clock,
+    run_time_ms: run_time,
+    scheduler_utilization: :erlang.statistics(:scheduler_wall_time) |> elem(0),
+    io_bytes: :erlang.statistics(:io) |> elem(0),
+    garbage_collections: :erlang.statistics(:garbage_collection) |> elem(0)
+  }
+end
+
+metrics = performance_metrics.()
+IO.inspect(metrics, label: "Performance Metrics")
+```
+
+## Telemetry Integration
+
+```elixir
+# Set up telemetry monitoring
+:telemetry.attach("quintessence-monitoring", [:quintessence, :request], fn event, measurements, metadata, _config ->
+  IO.inspect({event, measurements, metadata}, label: "Quintessence Telemetry Event")
+end)
+
+# Display telemetry status
+IO.puts("Telemetry monitoring attached to [:codex, :request] events")
+```
+
+## Error Tracking
+
+```elixir
+# Simple error tracking
+error_count = :ets.new(:error_count, [:set, :public, :named_table])
+
+# Attach basic error logger
+:error_logger.add_report_handler(fn
+  {:error_report, _gleader, {_pid, :crash_report, report}} ->
+    current_count = case :ets.lookup(:error_count, :crash) do
+      [] -> 0
+      [{_, count}] -> count
+    end
+    :ets.insert(:error_count, {:crash, current_count + 1})
+    IO.inspect(report, label: "Crash Report")
+
+  {:error_report, _gleader, {_pid, :supervisor_report, report}} ->
+    current_count = case :ets.lookup(:error_count, :supervisor) do
+      [] -> 0
+      [{_, count}] -> count
+    end
+    :ets.insert(:error_count, {:supervisor, current_count + 1})
+    IO.inspect(report, label: "Supervisor Report")
+
+  _ -> :ok
+end)
+
+IO.puts("Error tracking enabled")
+```
+
+## Monitoring Summary
+
+```elixir
+# Generate monitoring summary
+summary = %{
+  timestamp: DateTime.utc_now(),
+  health: health_check.(),
+  total_processes: length(Process.list()),
+  memory_total_mb: Float.round((:erlang.memory()[:total] || 0) / 1024 / 1024, 2),
+  applications_running: length(Application.started_applications())
+}
+
+IO.inspect(summary, label: "Monitoring Summary")
+```
+
+## Alert Configuration
+
+```elixir
+# Simple alert thresholds
+alerts = %{
+  memory_threshold_mb: 1024,
+  process_threshold: 1000,
+  error_threshold: 10
+}
+
+IO.inspect(alerts, label: "Alert Thresholds")
+```
+
+## Continuous Monitoring
+
+```elixir
+# Set up periodic monitoring (run this cell to start)
+monitoring_loop = fn ->
+  for _ <- 1..10 do
+    summary = %{
+      time: DateTime.utc_now(),
+      processes: length(Process.list()),
+      memory_mb: Float.round((:erlang.memory()[:total] || 0) / 1024 / 1024, 2)
+    }
+    IO.inspect(summary, label: "Periodic Update")
+    Process.sleep(5000)  # 5 second intervals
+  end
+end
+
+# Uncomment to start monitoring loop
+# Task.async(monitoring_loop)
+```
+
+## Data Export
+
+```elixir
+# Export monitoring data
+export_data = fn ->
+  data = %{
+    timestamp: DateTime.utc_now(),
+    health: health_check.(),
+    metrics: performance_metrics.(),
+    processes: top_processes,
+    applications: app_status
+  }
+
+  # Save to file
+  filename = "monitoring_export_#{DateTime.utc_now() |> DateTime.to_iso8601() |> String.replace(["-", ":", "."], "_")}.json"
+  File.write!(filename, Jason.encode!(data, pretty: true))
+  IO.puts("Data exported to #{filename}")
+end
+
+# Uncomment to export data
+# export_data.()
+```
+
+This monitoring dashboard provides essential insights into your Quintessence backend system's health and performance using the flake-based environment. Key features:
+
+1. **Real-time Health Monitoring**: Track memory, processes, and system status
+2. **Performance Metrics**: Monitor scheduler utilization and I/O operations
+3. **Error Tracking**: Capture and count crashes and supervisor reports
+4. **Application Status**: Monitor running applications and their versions
+5. **Telemetry Integration**: Capture custom application events
+6. **Data Export**: Save monitoring data for further analysis
+
+The dashboard is designed to work within your flake-based development environment for consistent and reproducible monitoring.
